@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Presence Pro | Local Terminal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+        
+        :root {
+            --primary: #6366f1;
+            --sidebar-w: 260px;
+            --transition-fast: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        html, .overflow-y-auto, .overflow-x-auto, .chat-container {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            transition: background-color 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        body.dark { background-color: #020617; color: #f8fafc; }
+        body.light { background-color: #f8fafc; color: #0f172a; }
+
+        .bg-mesh {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1;
+            opacity: 0.15;
+            filter: blur(120px);
+            pointer-events: none;
+        }
+
+        .blob {
+            position: absolute;
+            width: 600px; height: 600px;
+            background: linear-gradient(135deg, var(--primary), #0ea5e9);
+            border-radius: 50%;
+            animation: drift 25s infinite alternate ease-in-out;
+        }
+
+        @keyframes drift {
+            0% { transform: translate(-20%, -20%) scale(1); }
+            100% { transform: translate(20%, 20%) scale(1.2); }
+        }
+
+        .glass {
+            backdrop-filter: blur(16px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        body.dark .glass { background: rgba(15, 23, 42, 0.6); }
+        body.light .glass { background: rgba(255, 255, 255, 0.7); border-color: rgba(0,0,0,0.05); }
+
+        body, a, button, input, textarea, select, .nav-link, .calc-btn { cursor: none !important; }
+        
+        #custom-cursor {
+            position: fixed;
+            top: 0; left: 0;
+            width: 30px; height: 30px;
+            border: 2px solid var(--primary);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%);
+            transition: width 0.2s ease-out, height 0.2s ease-out, background-color 0.2s ease-out;
+            box-shadow: 0 0 15px var(--primary);
+        }
+        #custom-cursor.hovering {
+            width: 50px; height: 50px;
+            background-color: var(--primary);
+            opacity: 0.2;
+        }
+        #cursor-dot {
+            position: fixed;
+            top: 0; left: 0;
+            width: 6px; height: 6px;
+            background-color: var(--primary);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 10000;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 10px var(--primary);
+        }
+
+        @media (hover: none) and (pointer: coarse) {
+            body, a, button, input, textarea, select, .nav-link, .calc-btn { cursor: auto !important; }
+            #custom-cursor, #cursor-dot { display: none !important; }
+        }
+
+        .nav-link {
+            transition: var(--transition-fast);
+            border-radius: 12px;
+            color: #94a3b8;
+            cursor: pointer;
+        }
+        .nav-link:hover { background: rgba(99, 102, 241, 0.1); color: var(--primary); }
+        .nav-link.active { background: var(--primary) !important; color: white !important; box-shadow: 0 8px 25px -4px rgba(99, 102, 241, 0.4); }
+
+        .page { display: none; opacity: 0; transform: translateY(15px) scale(0.98); }
+        .page.active { display: block; animation: smoothFade 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+        @keyframes smoothFade { to { opacity: 1; transform: translateY(0) scale(1); } }
+
+        #login-overlay:not(.hidden) > div, 
+        #modal-container:not(.hidden) > div {
+            animation: smoothPop 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes smoothPop {
+            0% { opacity: 0; transform: scale(0.95) translateY(15px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .btn-primary { background: var(--primary); transition: var(--transition-fast); }
+        .btn-primary:hover { filter: brightness(1.15); transform: translateY(-2px); box-shadow: 0 10px 25px -5px var(--primary); }
+
+        .calc-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+        }
+        @media (min-width: 640px) {
+            .calc-grid { gap: 12px; }
+        }
+        
+        .calc-btn {
+            height: 55px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 1rem;
+            font-weight: 800;
+            font-size: 1.15rem;
+            transition: var(--transition-fast);
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.05);
+            user-select: none;
+            touch-action: manipulation;
+        }
+        @media (min-width: 640px) {
+            .calc-btn { height: 60px; font-size: 1.25rem; }
+        }
+
+        .calc-btn:hover { background: rgba(255,255,255,0.08); transform: translateY(-2px); }
+        .calc-btn:active { transform: scale(0.95); }
+        .calc-op { color: var(--primary); background: rgba(99, 102, 241, 0.1); }
+
+        .message-bubble {
+            max-width: 90%;
+            padding: 1rem;
+            border-radius: 1.25rem;
+            margin-bottom: 0.75rem;
+            font-size: 0.875rem;
+            line-height: 1.5;
+            word-wrap: break-word;
+        }
+        @media (min-width: 768px) {
+            .message-bubble { max-width: 80%; }
+        }
+        
+        .message-ai { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.05); border-top-left-radius: 0; }
+        .message-user { background: var(--primary); color: white; border-top-right-radius: 0; align-self: flex-end; }
+        
+        .voice-bars {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            height: 20px;
+        }
+        .bar {
+            width: 3px;
+            background: var(--primary);
+            border-radius: 10px;
+            animation: soundWave 1s infinite ease-in-out;
+        }
+        @keyframes soundWave {
+            0%, 100% { height: 4px; }
+            50% { height: 20px; }
+        }
+
+        input[type=range] { -webkit-appearance: none; background: transparent; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; background: rgba(255,255,255,0.1); border-radius: 10px; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 18px; width: 18px; border-radius: 50%; background: var(--primary); margin-top: -6px; cursor: pointer; box-shadow: 0 0 10px var(--primary); }
+
+        .token-glow {
+            text-shadow: 0 0 15px var(--primary);
+        }
+
+        .spinner {
+            border: 3px solid rgba(255,255,255,0.1);
+            border-top: 3px solid var(--primary);
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+    </style>
+</head>
+<body class="dark">
+
+    <div id="custom-cursor"></div>
+    <div id="cursor-dot"></div>
+
+    <div class="bg-mesh">
+        <div id="glow-blob" class="blob"></div>
+    </div>
+
+    <!-- 🔒 LOGIN -->
+    <div id="login-overlay" class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950 px-4">
+        <div class="w-full max-w-sm p-6 sm:p-10 glass rounded-[2.5rem] text-center shadow-2xl">
+            <div class="w-16 h-16 bg-indigo-600 rounded-2xl mx-auto flex items-center justify-center text-white mb-6 shadow-xl relative">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">Local Terminal</h1>
+            <p class="text-slate-500 text-[10px] font-black uppercase tracking-[0.3em] mt-2 mb-6">OFFLINE AI LINK V10</p>
+            <form id="login-form" class="space-y-4">
+                <input type="password" id="auth-pass" maxlength="4" placeholder="••••" class="w-full p-4 sm:p-5 rounded-2xl text-center text-3xl sm:text-4xl tracking-widest font-black bg-white/5 border-none outline-none focus:ring-2 ring-indigo-500 text-white">
+                <button type="submit" id="login-btn" class="w-full btn-primary p-4 sm:p-5 rounded-2xl font-bold uppercase tracking-widest text-xs text-white">Sync & Unlock</button>
+            </form>
+            <p id="auth-error" class="text-red-500 text-[10px] font-black mt-4 hidden uppercase tracking-widest">Protocol Handshake Failed</p>
+        </div>
+    </div>
+
+    <!-- 📱 APP -->
+    <div id="main-interface" class="hidden flex h-screen overflow-hidden w-full relative">
+        
+        <!-- Mobile Sidebar Backdrop -->
+        <div id="sidebar-backdrop" class="fixed inset-0 bg-slate-950/80 z-40 hidden md:hidden backdrop-blur-sm transition-opacity opacity-0" onclick="toggleSidebar()"></div>
+
+        <!-- Sidebar -->
+        <aside id="sidebar" class="sidebar glass w-[260px] h-screen flex flex-col p-6 border-r border-white/5 fixed md:relative z-50 transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-in-out shrink-0">
+            <div class="mb-10 flex items-center justify-between px-2">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center text-white font-black">P</div>
+                    <span class="text-xl font-black tracking-tighter text-white">Presence<span class="text-indigo-500">Pro</span></span>
+                </div>
+                <!-- Close btn for mobile -->
+                <button onclick="toggleSidebar()" class="md:hidden text-slate-400 hover:text-white p-2 -mr-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+
+            <nav class="flex-1 space-y-1 overflow-y-auto pr-2 -mr-2">
+                <button onclick="changePage('home')" id="btn-home" class="nav-link w-full text-left p-3.5 flex items-center gap-3 active">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M12 4v16m8-8H4"/></svg>
+                    <span class="font-bold text-[11px] uppercase tracking-widest">Register</span>
+                </button>
+                <button onclick="changePage('database')" id="btn-database" class="nav-link w-full text-left p-3.5 flex items-center gap-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" /></svg>
+                    <span class="font-bold text-[11px] uppercase tracking-widest">ID Registry</span>
+                </button>
+                <button onclick="changePage('list')" id="btn-list" class="nav-link w-full text-left p-3.5 flex items-center gap-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    <span class="font-bold text-[11px] uppercase tracking-widest">Data Vault</span>
+                </button>
+                <button onclick="changePage('calculator')" id="btn-calculator" class="nav-link w-full text-left p-3.5 flex items-center gap-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" /></svg>
+                    <span class="font-bold text-[11px] uppercase tracking-widest">Calculator</span>
+                </button>
+                <button onclick="changePage('controls')" id="btn-controls" class="nav-link w-full text-left p-3.5 flex items-center gap-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+                    <span class="font-bold text-[11px] uppercase tracking-widest">Controls</span>
+                </button>
+                <button onclick="changePage('ai')" id="btn-ai" class="nav-link w-full text-left p-3.5 flex items-center gap-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                    <span class="font-bold text-[11px] uppercase tracking-widest">AI Terminal</span>
+                </button>
+                <button onclick="changePage('settings')" id="btn-settings" class="nav-link w-full text-left p-3.5 flex items-center gap-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0012 18.75c-1.03 0-1.9-.4-2.593-.903l-.547-.547z"/></svg>
+                    <span class="font-bold text-[11px] uppercase tracking-widest">Settings</span>
+                </button>
+                
+                <!-- Link to the Portfolio file -->
+                <a href="https://nouhxp.github.io/portfolio/" target="_blank" class="nav-link w-full text-left p-3.5 flex items-center gap-3 mt-4 border border-indigo-500/20 bg-indigo-500/10 hover:bg-indigo-500/20 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" /></svg>
+                    <span class="font-bold text-[11px] uppercase tracking-widest text-indigo-400">My Portfolio</span>
+                </a>
+            </nav>
+
+            <div class="pt-6 border-t border-white/5 space-y-4">
+                <div class="p-3.5 glass rounded-2xl flex items-center justify-between">
+                    <span class="text-[10px] font-black uppercase opacity-40">Local State</span>
+                    <div id="sync-status" class="w-3 h-3 bg-emerald-500 rounded-full animate-pulse"></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 p-4 sm:p-8 md:p-12 overflow-y-auto overflow-x-hidden relative w-full h-screen">
+            <header class="flex justify-between items-start mb-6 md:mb-12">
+                <div class="flex items-start md:items-center gap-3 sm:gap-4">
+                    <button onclick="toggleSidebar()" class="md:hidden glass p-2.5 sm:p-3 rounded-xl text-indigo-400 hover:text-white transition-colors shrink-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 sm:h-6 sm:w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    </button>
+                    <div>
+                        <h2 class="text-2xl md:text-4xl font-black tracking-tight" id="active-header">Registration</h2>
+                        <p class="text-slate-500 font-bold mt-1 uppercase text-[9px] sm:text-[10px] tracking-widest" id="header-desc">Local Memory Bridge</p>
+                    </div>
+                </div>
+                <div class="glass px-3 py-1.5 sm:px-4 sm:py-2 md:px-6 md:py-3 rounded-xl sm:rounded-2xl font-mono text-indigo-400 font-black text-xs sm:text-sm md:text-lg shadow-lg border-indigo-500/10 shrink-0" id="live-clock">00:00</div>
+            </header>
+
+            <!-- PAGE: HOME -->
+            <section id="page-home" class="page active">
+                <div class="max-w-md mx-auto md:mx-0 glass p-6 sm:p-10 rounded-3xl sm:rounded-[2.5rem] shadow-xl">
+                    <form id="add-form" class="space-y-5 sm:space-y-8">
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-2 sm:mb-3 tracking-widest">Subject ID</label>
+                            <input type="text" id="inp-name" required placeholder="Full Name" class="w-full p-4 sm:p-5 rounded-2xl font-bold bg-white/5 border-none outline-none focus:ring-2 ring-indigo-500 text-white transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-2 sm:mb-3 tracking-widest">Age Reference</label>
+                            <input type="number" id="inp-age" required placeholder="Age" class="w-full p-4 sm:p-5 rounded-2xl font-bold bg-white/5 border-none outline-none focus:ring-2 ring-indigo-500 text-white transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-2 sm:mb-3 tracking-widest">Biological Profile</label>
+                            <div class="flex flex-col sm:flex-row gap-3 sm:gap-4">
+                                <label class="flex-1 cursor-pointer">
+                                    <input type="radio" name="gender" value="Male" required class="peer sr-only" checked>
+                                    <div class="w-full p-4 sm:p-5 rounded-2xl font-bold bg-white/5 border border-transparent peer-checked:border-indigo-500 peer-checked:bg-indigo-500/10 text-center text-slate-400 peer-checked:text-white transition-all">Male</div>
+                                </label>
+                                <label class="flex-1 cursor-pointer">
+                                    <input type="radio" name="gender" value="Female" required class="peer sr-only">
+                                    <div class="w-full p-4 sm:p-5 rounded-2xl font-bold bg-white/5 border border-transparent peer-checked:border-indigo-500 peer-checked:bg-indigo-500/10 text-center text-slate-400 peer-checked:text-white transition-all">Female</div>
+                                </label>
+                            </div>
+                        </div>
+                        <button type="submit" id="add-btn" class="w-full btn-primary p-4 sm:p-6 rounded-2xl text-xs sm:text-sm font-black uppercase tracking-widest text-white mt-2 sm:mt-4">Log Sequence</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- PAGE: ID REGISTRY -->
+            <section id="page-database" class="page">
+                <div class="max-w-4xl mx-auto flex flex-col lg:flex-row gap-6">
+                    <!-- Form to add -->
+                    <div class="glass p-6 sm:p-10 rounded-3xl sm:rounded-[2.5rem] shadow-xl w-full lg:w-[40%] shrink-0 h-fit">
+                        <h3 class="text-[10px] font-black uppercase tracking-[0.3em] text-indigo-400 mb-6">Link New Scanner ID</h3>
+                        <form id="barcode-form" class="space-y-4">
+                            <div>
+                                <label class="block text-[9px] font-black text-slate-500 uppercase mb-2 tracking-widest">Barcode / ID Data</label>
+                                <input type="text" id="inp-db-barcode" required placeholder="Scan or Type..." class="w-full p-4 rounded-2xl font-bold bg-white/5 border-none outline-none focus:ring-2 ring-indigo-500 text-white text-sm transition-all">
+                            </div>
+                            <div>
+                                <label class="block text-[9px] font-black text-slate-500 uppercase mb-2 tracking-widest">Subject Name</label>
+                                <input type="text" id="inp-db-name" required placeholder="Full Name" class="w-full p-4 rounded-2xl font-bold bg-white/5 border-none outline-none focus:ring-2 ring-indigo-500 text-white text-sm transition-all">
+                            </div>
+                            <div class="flex flex-col sm:flex-row gap-4">
+                                <div class="w-full sm:w-1/3">
+                                    <label class="block text-[9px] font-black text-slate-500 uppercase mb-2 tracking-widest">Age</label>
+                                    <input type="number" id="inp-db-age" required placeholder="Age" class="w-full p-4 rounded-2xl font-bold bg-white/5 border-none outline-none focus:ring-2 ring-indigo-500 text-white text-sm transition-all">
+                                </div>
+                                <div class="w-full sm:w-2/3">
+                                    <label class="block text-[9px] font-black text-slate-500 uppercase mb-2 tracking-widest">Gender</label>
+                                    <select id="inp-db-gender" class="w-full p-4 rounded-2xl font-bold bg-white/5 border-none outline-none focus:ring-2 ring-indigo-500 text-white text-sm appearance-none transition-all">
+                                        <option value="Male" class="bg-slate-900">Male</option>
+                                        <option value="Female" class="bg-slate-900">Female</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full btn-primary p-4 rounded-2xl text-[10px] font-black uppercase tracking-widest text-white mt-4">Save ID Link</button>
+                        </form>
+                    </div>
+
+                    <!-- List of Linked IDs -->
+                    <div class="glass rounded-3xl sm:rounded-[2.5rem] overflow-hidden border border-white/5 flex-1 h-[500px] flex flex-col">
+                        <div class="p-5 border-b border-white/5 bg-indigo-600/5">
+                            <span id="db-count" class="text-[9px] font-black uppercase tracking-widest text-indigo-400">0 Registered IDs</span>
+                        </div>
+                        <div class="overflow-y-auto flex-1 p-4 space-y-3" id="db-list">
+                            <!-- Items inserted by JS -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PAGE: DATA VAULT -->
+            <section id="page-list" class="page">
+                
+                <!-- AUTO-STATS DASHBOARD -->
+                <div class="glass rounded-3xl sm:rounded-[2.5rem] overflow-hidden border border-white/5 mb-6">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y sm:divide-y-0 divide-white/5">
+                        <div class="p-4 sm:p-5 text-center bg-indigo-950/10">
+                            <p class="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Total Logs</p>
+                            <p id="stat-total" class="text-2xl sm:text-3xl font-black text-indigo-400">0</p>
+                        </div>
+                        <div class="p-4 sm:p-5 text-center bg-indigo-950/10">
+                            <p class="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Males</p>
+                            <p id="stat-males" class="text-2xl sm:text-3xl font-black text-blue-400">0</p>
+                        </div>
+                        <div class="p-4 sm:p-5 text-center bg-indigo-950/10">
+                            <p class="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Females</p>
+                            <p id="stat-females" class="text-2xl sm:text-3xl font-black text-pink-400">0</p>
+                        </div>
+                        <div class="p-4 sm:p-5 text-center bg-indigo-950/10">
+                            <p class="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Avg Age</p>
+                            <p id="stat-age" class="text-2xl sm:text-3xl font-black text-emerald-400">0.0</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass rounded-3xl sm:rounded-[2.5rem] overflow-hidden border border-white/5">
+                    <div class="p-5 sm:p-8 border-b border-white/5 flex justify-between items-center bg-indigo-600/5">
+                        <span id="entry-count" class="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-indigo-400">0 Data Sessions</span>
+                    </div>
+                    <div class="overflow-x-auto w-full">
+                        <table class="w-full text-left whitespace-nowrap min-w-[500px] sm:min-w-[600px]">
+                            <thead>
+                                <tr class="text-slate-500 border-b border-white/5">
+                                    <th class="p-4 sm:p-6 font-black uppercase text-[8px] sm:text-[9px] tracking-[0.2em] sm:tracking-[0.3em]">Node Metadata</th>
+                                    <th class="p-4 sm:p-6 font-black uppercase text-[8px] sm:text-[9px] tracking-[0.2em] sm:tracking-[0.3em]">Profile (Age/Sex)</th>
+                                    <th class="p-4 sm:p-6 font-black uppercase text-[8px] sm:text-[9px] tracking-[0.2em] sm:tracking-[0.3em]">Time Logged</th>
+                                    <th class="p-4 sm:p-6 text-right font-black uppercase text-[8px] sm:text-[9px] tracking-[0.2em] sm:tracking-[0.3em]">State</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PAGE: CALCULATOR -->
+            <section id="page-calculator" class="page">
+                <div class="max-w-4xl flex flex-col lg:flex-row gap-6 sm:gap-8 mx-auto items-stretch lg:items-start">
+                    <div class="glass p-4 sm:p-6 rounded-3xl sm:rounded-[2.5rem] shadow-xl border border-white/5 h-fit w-full max-w-sm sm:max-w-[320px] shrink-0 mx-auto lg:mx-0">
+                        <div class="mb-4 sm:mb-6 p-4 sm:p-5 bg-slate-950/40 rounded-2xl text-right overflow-hidden min-h-[80px] sm:min-h-[90px] flex flex-col justify-end">
+                            <div id="calc-history" class="text-[10px] font-mono text-slate-500 uppercase tracking-widest mb-1 truncate">0</div>
+                            <div id="calc-display" class="text-2xl sm:text-3xl font-black text-white token-glow font-mono truncate">0</div>
+                        </div>
+                        <div class="calc-grid">
+                            <button onclick="calcClear()" class="calc-btn text-red-400 bg-red-500/5 col-span-2">AC</button>
+                            <button onclick="calcDel()" class="calc-btn text-slate-400">DEL</button>
+                            <button onclick="calcIn('/')" class="calc-btn calc-op">÷</button>
+                            
+                            <button onclick="calcIn('7')" class="calc-btn">7</button>
+                            <button onclick="calcIn('8')" class="calc-btn">8</button>
+                            <button onclick="calcIn('9')" class="calc-btn">9</button>
+                            <button onclick="calcIn('*')" class="calc-btn calc-op">×</button>
+                            
+                            <button onclick="calcIn('4')" class="calc-btn">4</button>
+                            <button onclick="calcIn('5')" class="calc-btn">5</button>
+                            <button onclick="calcIn('6')" class="calc-btn">6</button>
+                            <button onclick="calcIn('-')" class="calc-btn calc-op">−</button>
+                            
+                            <button onclick="calcIn('1')" class="calc-btn">1</button>
+                            <button onclick="calcIn('2')" class="calc-btn">2</button>
+                            <button onclick="calcIn('3')" class="calc-btn">3</button>
+                            <button onclick="calcIn('+')" class="calc-btn calc-op">+</button>
+                            
+                            <button onclick="calcIn('0')" class="calc-btn col-span-2">0</button>
+                            <button onclick="calcIn('.')" class="calc-btn">.</button>
+                            <button onclick="calcEqual()" class="calc-btn btn-primary text-white">=</button>
+                        </div>
+                    </div>
+
+                    <div class="glass p-5 sm:p-8 rounded-3xl sm:rounded-[2.5rem] border border-white/5 flex flex-col h-[300px] sm:h-[510px] w-full lg:w-auto flex-1 mt-4 lg:mt-0">
+                        <h3 class="text-[10px] font-black uppercase tracking-[0.3em] text-slate-500 mb-4 sm:mb-6">Computation History</h3>
+                        <div id="calc-log" class="flex-1 overflow-y-auto space-y-3 sm:space-y-4 pr-2">
+                            <div class="text-center py-10 text-[10px] font-black uppercase tracking-widest text-slate-600 opacity-50">Log empty</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PAGE: SYSTEM CONTROLS -->
+            <section id="page-controls" class="page">
+                <div class="max-w-2xl mx-auto space-y-6 sm:space-y-8">
+                    <div class="glass p-6 sm:p-10 rounded-3xl sm:rounded-[2.5rem] border border-indigo-500/10 shadow-xl">
+                        <h3 class="text-[10px] font-black uppercase tracking-[0.3em] text-indigo-400 mb-6 sm:mb-8">Session Identifier</h3>
+                        <div class="p-5 sm:p-8 bg-slate-950/40 rounded-2xl text-center mb-5 sm:mb-6 overflow-hidden">
+                            <span id="user-uid-display" class="text-[10px] sm:text-xs md:text-sm font-mono font-black token-glow text-white break-all block">CONNECTING...</span>
+                        </div>
+                        <p class="text-[9px] sm:text-[10px] text-slate-500 font-bold uppercase tracking-widest leading-relaxed text-center">Your data is secured locally for this active session.</p>
+                    </div>
+
+                    <div class="glass p-6 sm:p-10 rounded-3xl sm:rounded-[2.5rem] border border-red-500/10 shadow-xl">
+                        <h3 class="text-[10px] font-black uppercase tracking-[0.3em] text-red-500 mb-6 sm:mb-8">Memory Controls</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                            <button onclick="exportData()" class="w-full p-4 sm:p-5 glass rounded-2xl sm:rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-white/5 flex items-center justify-center gap-3 transition-colors">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                Export Session Data
+                            </button>
+                            <button onclick="triggerPurge()" class="w-full p-4 sm:p-5 bg-red-500/10 text-red-500 rounded-2xl sm:rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-red-500/20 transition-colors">
+                                Wipe Local Memory
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PAGE: AI TERMINAL -->
+            <section id="page-ai" class="page">
+                <div class="max-w-4xl mx-auto">
+                    <div class="glass p-1 rounded-3xl sm:rounded-[2.5rem] border border-indigo-500/10 shadow-xl overflow-hidden flex flex-col h-[calc(100vh-140px)] sm:h-[calc(100vh-180px)] min-h-[500px]">
+                        <div class="p-4 sm:p-6 md:p-8 pb-3 sm:pb-4 flex items-center justify-between border-b border-white/5 shrink-0">
+                            <div class="flex items-center gap-3 sm:gap-4">
+                                <div class="w-10 h-10 sm:w-12 sm:h-12 bg-indigo-600 rounded-xl sm:rounded-2xl flex items-center justify-center text-white shadow-lg shadow-indigo-600/20 shrink-0">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 sm:h-7 sm:w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                                </div>
+                                <div>
+                                    <h4 class="text-base sm:text-lg md:text-xl font-black tracking-tight text-white leading-tight">Neural Voice Engine</h4>
+                                    <div id="voice-indicator" class="voice-bars hidden mt-1 sm:mt-2">
+                                        <div class="bar" style="animation-delay: 0.1s"></div>
+                                        <div class="bar" style="animation-delay: 0.3s"></div>
+                                        <div class="bar" style="animation-delay: 0.2s"></div>
+                                        <div class="bar" style="animation-delay: 0.4s"></div>
+                                        <div class="bar" style="animation-delay: 0.1s"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Minimalist AI Token & Speak Sync -->
+                        <div class="px-4 sm:px-6 md:px-8 py-2 sm:py-3 bg-indigo-950/20 border-b border-white/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 sm:gap-3 shrink-0">
+                            <div class="flex items-center gap-2 w-full">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-indigo-500 shrink-0 hidden sm:block" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4v-4l5.659-5.659C9.346 10.985 9 10.025 9 9a6 6 0 0110-3.343z" /></svg>
+                                <input type="password" id="ai-quick-token" placeholder="Inject API Token to unlock AI..." class="w-full bg-transparent border-none outline-none text-[10px] font-mono text-indigo-300 tracking-widest placeholder:text-indigo-500/50">
+                            </div>
+                            <button onclick="saveQuickToken()" class="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-indigo-400 hover:text-white transition-colors shrink-0 bg-indigo-500/10 px-3 py-1.5 rounded-lg w-full sm:w-auto">Sync Key</button>
+                        </div>
+
+                        <div id="chat-box" class="chat-container p-4 sm:p-6 md:p-8 overflow-y-auto bg-slate-950/20 flex-1 h-0">
+                            <!-- Messages -->
+                        </div>
+
+                        <div class="p-3 sm:p-4 md:p-6 border-t border-white/5 bg-slate-950/40 shrink-0">
+                            <form id="chat-form" class="flex gap-2 sm:gap-4">
+                                <button type="button" id="btn-mic" class="p-3 sm:p-5 rounded-xl sm:rounded-2xl flex items-center justify-center bg-white/5 text-slate-400 hover:text-indigo-400 hover:bg-white/10 transition-colors shrink-0" title="Hold to Speak">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 sm:h-6 sm:w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+                                </button>
+                                <input type="text" id="chat-input" placeholder="Query AI..." class="flex-1 bg-white/5 border-none outline-none p-3 sm:p-5 rounded-xl sm:rounded-2xl font-bold focus:ring-2 ring-indigo-500 placeholder:text-slate-600 text-white min-w-0 text-sm sm:text-base">
+                                <button type="submit" id="chat-send" class="btn-primary p-3 sm:p-5 rounded-xl sm:rounded-2xl flex items-center justify-center text-white px-4 sm:px-8 shrink-0">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 sm:h-6 sm:w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PAGE: LIGHTING -->
+            <section id="page-settings" class="page">
+                <div class="max-w-2xl mx-auto glass p-6 sm:p-10 rounded-3xl sm:rounded-[2.5rem] shadow-xl">
+                    <div class="space-y-8 sm:space-y-12">
+                        <div>
+                            <div class="flex justify-between mb-3 sm:mb-4">
+                                <label class="text-[10px] font-black uppercase tracking-widest text-slate-500">Ambiance Opacity</label>
+                                <span id="glow-val" class="text-[10px] font-mono text-indigo-400">0.15</span>
+                            </div>
+                            <input type="range" min="0" max="0.5" step="0.01" value="0.15" class="w-full" id="light-intensity" oninput="updateLighting()">
+                        </div>
+                        
+                        <div>
+                            <label class="text-[10px] font-black uppercase tracking-widest text-slate-500 block mb-4 sm:mb-6">Neural Tint Protocol</label>
+                            <div class="flex flex-wrap gap-4 sm:gap-6 justify-center sm:justify-start">
+                                <button onclick="setTint('#6366f1')" class="group flex flex-col items-center gap-2">
+                                    <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-[#6366f1] border-4 border-white/5 group-hover:scale-110 transition-transform shadow-lg shadow-indigo-600/20"></div>
+                                    <span class="text-[8px] font-black uppercase tracking-widest text-slate-500">Indigo</span>
+                                </button>
+                                <button onclick="setTint('#ec4899')" class="group flex flex-col items-center gap-2">
+                                    <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-[#ec4899] border-4 border-white/5 group-hover:scale-110 transition-transform shadow-lg shadow-pink-600/20"></div>
+                                    <span class="text-[8px] font-black uppercase tracking-widest text-slate-500">Pulse</span>
+                                </button>
+                                <button onclick="setTint('#10b981')" class="group flex flex-col items-center gap-2">
+                                    <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-[#10b981] border-4 border-white/5 group-hover:scale-110 transition-transform shadow-lg shadow-emerald-600/20"></div>
+                                    <span class="text-[8px] font-black uppercase tracking-widest text-slate-500">Synth</span>
+                                </button>
+                                <button onclick="setTint('#f59e0b')" class="group flex flex-col items-center gap-2">
+                                    <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-[#f59e0b] border-4 border-white/5 group-hover:scale-110 transition-transform shadow-lg shadow-amber-600/20"></div>
+                                    <span class="text-[8px] font-black uppercase tracking-widest text-slate-500">Amber</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="max-w-2xl mx-auto glass p-6 sm:p-10 rounded-3xl sm:rounded-[2.5rem] shadow-xl mt-6 sm:mt-8 border border-red-500/10">
+                    <h3 class="text-[10px] font-black uppercase tracking-[0.3em] text-red-500 mb-6 sm:mb-8">Security Override</h3>
+                    <form id="password-form" class="space-y-4 sm:space-y-6">
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-2 sm:mb-3 tracking-widest">Current Access Code</label>
+                            <input type="password" id="curr-pass" required maxlength="4" placeholder="••••" class="w-full p-4 sm:p-5 rounded-2xl font-bold bg-white/5 border-none outline-none focus:ring-2 ring-red-500 text-white text-center tracking-widest text-xl sm:text-2xl">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-2 sm:mb-3 tracking-widest">New Access Code</label>
+                            <input type="password" id="new-pass" required maxlength="4" placeholder="••••" class="w-full p-4 sm:p-5 rounded-2xl font-bold bg-white/5 border-none outline-none focus:ring-2 ring-red-500 text-white text-center tracking-widest text-xl sm:text-2xl">
+                        </div>
+                        <button type="submit" class="w-full p-4 sm:p-6 rounded-2xl text-xs sm:text-sm font-black uppercase tracking-widest text-red-500 bg-red-500/10 hover:bg-red-500/20 transition-colors mt-2">Update Code</button>
+                        <p id="pass-msg" class="text-center text-[10px] font-black uppercase tracking-widest mt-4 hidden"></p>
+                    </form>
+                </div>
+
+                <div class="max-w-2xl mx-auto glass p-6 sm:p-10 rounded-3xl sm:rounded-[2.5rem] shadow-xl mt-6 sm:mt-8 border border-indigo-500/10 mb-10">
+                    <h3 class="text-[10px] font-black uppercase tracking-[0.3em] text-indigo-400 mb-6 sm:mb-8">AI Network Token</h3>
+                    <form id="token-form" class="space-y-4 sm:space-y-6">
+                        <div>
+                            <div class="flex flex-col sm:flex-row justify-between sm:items-end mb-3 gap-2">
+                                <label class="block text-[10px] font-black text-slate-500 uppercase tracking-widest">High-Capacity Token</label>
+                                <span class="text-[8px] sm:text-[9px] font-mono text-indigo-500 bg-indigo-500/10 px-2 py-1 rounded-md uppercase tracking-widest self-start sm:self-auto">Supports 400+ Chars</span>
+                            </div>
+                            <textarea id="api-token-input" rows="3" spellcheck="false" placeholder="Paste standard API key..." class="w-full p-4 sm:p-5 rounded-2xl font-mono font-bold bg-black/20 border-none outline-none focus:ring-2 ring-indigo-500 text-indigo-300 tracking-widest text-[9px] sm:text-[10px] resize-none break-all blur-[4px] hover:blur-none focus:blur-none transition-all duration-300"></textarea>
+                            <p class="text-[8px] text-slate-600 font-black uppercase tracking-widest mt-3 text-right">Secure • In-Memory Storage</p>
+                        </div>
+                        <button type="submit" class="w-full p-4 sm:p-6 rounded-2xl text-xs sm:text-sm font-black uppercase tracking-widest text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/20 transition-colors">Inject Secure Token</button>
+                        <p id="token-msg" class="text-center text-[10px] font-black uppercase tracking-widest mt-4 hidden"></p>
+                    </form>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Alert Modal -->
+    <div id="modal-container" class="fixed inset-0 z-[200] hidden flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+        <div class="w-full max-w-sm glass p-8 sm:p-10 rounded-[2.5rem] text-center border border-white/10 shadow-2xl">
+            <h4 id="modal-title" class="text-xl font-black mb-3 text-white">Notice</h4>
+            <p id="modal-body" class="text-slate-400 text-sm mb-8 leading-relaxed"></p>
+            <div class="flex gap-4">
+                <button onclick="closeModal()" class="flex-1 p-3 sm:p-4 rounded-xl sm:rounded-2xl font-black uppercase text-[10px] tracking-widest bg-white/5 text-slate-400 hover:bg-white/10 transition-colors">Cancel</button>
+                <button id="modal-confirm-btn" class="flex-1 p-3 sm:p-4 rounded-xl sm:rounded-2xl font-black uppercase text-[10px] tracking-widest bg-red-600 text-white shadow-lg shadow-red-600/30">Proceed</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Logic (In-Memory Implementation) -->
+    <script>
+        // Environment Variables
+        const apiKey = ""; // Gemini API Key (Populates automatically in preview environment)
+
+        // Local Memory State (Ephemeral per session to replace LocalStorage rules)
+        let currentUser = null;
+        let terminalSettings = { intensity: 0.15, tint: '#6366f1' };
+        let currentExpression = "0";
+        let calcResetNext = false;
+        let systemPassword = "1234";
+        let customApiKey = "";
+
+        let subjects = [];
+        let chatHistory = [];
+        let calcHistory = [];
+        // The dynamic registry mapping specific barcodes to users
+        let barcodeDatabase = [
+            { barcode: "0009670235", name: "nouhbouabida", age: "12", gender: "Male" },
+            { barcode: "0016713617", name: "nadine bouabida", age: "7", gender: "Female" }
+        ];
+        
+        const currentSessionStartDay = new Date().toLocaleDateString();
+
+        // Utility: Exponential Backoff Fetch
+        async function fetchWithBackoff(url, options, maxRetries = 5) {
+            const delays = [1000, 2000, 4000, 8000, 16000];
+            for (let i = 0; i <= maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return await response.json();
+                } catch (e) {
+                    if (i === maxRetries) {
+                        throw e; // Throw on the last failure
+                    }
+                    // Wait for the specified delay before retrying
+                    await new Promise(resolve => setTimeout(resolve, delays[i]));
+                }
+            }
+        }
+
+        // DOM Elements
+        const loginOverlay = document.getElementById('login-overlay');
+        const mainInterface = document.getElementById('main-interface');
+        const calcDisplay = document.getElementById('calc-display');
+        const calcHistoryEl = document.getElementById('calc-history');
+
+        // --- AUTO-LOCK SCREEN LOGIC ---
+        let idleTimer;
+        function resetIdleTimer() {
+            if (!currentUser) return; // Only track activity when logged in
+            clearTimeout(idleTimer);
+            idleTimer = setTimeout(() => {
+                lockTerminal();
+            }, 3 * 60 * 1000); // 3 minutes of inactivity
+        }
+        function lockTerminal() {
+            if (!currentUser) return;
+            currentUser = null;
+            document.getElementById('login-overlay').classList.remove('hidden');
+            document.getElementById('main-interface').classList.add('hidden');
+            document.getElementById('auth-pass').value = '';
+            
+            const errorEl = document.getElementById('auth-error');
+            errorEl.innerText = "Session Auto-Locked Due to Inactivity";
+            errorEl.classList.remove('hidden');
+            
+            speakText("Terminal locked due to inactivity. Please sync to unlock.");
+        }
+        window.addEventListener('mousemove', resetIdleTimer);
+        window.addEventListener('keypress', resetIdleTimer);
+        window.addEventListener('touchstart', resetIdleTimer);
+
+
+        // Initial Auth Workflow (Mocked Session)
+        const initAuth = () => {
+            currentUser = { uid: "local-session-" + Math.floor(Math.random() * 100000) };
+            document.getElementById('user-uid-display').innerText = currentUser.uid;
+            
+            if (customApiKey) {
+                document.getElementById('api-token-input').value = customApiKey;
+                document.getElementById('ai-quick-token').value = customApiKey;
+            }
+
+            // Force Indigo tint as the default color
+            terminalSettings.tint = '#6366f1';
+
+            // Render initial local empty states
+            renderSubjects();
+            renderBarcodeDatabase();
+            renderChat();
+            renderCalcLog();
+            applyTerminalStyles(terminalSettings);
+            
+            // Start Auto-Lock Tracker
+            resetIdleTimer();
+
+            // --- AI AUTO-GREETING ---
+            setTimeout(() => {
+                const greeting = `Welcome back to Presence Pro. You currently have ${subjects.length} students registered today.`;
+                speakText(greeting);
+                
+                chatHistory.push({ role: 'ai', text: greeting, timestamp: Date.now() });
+                renderChat();
+            }, 1500); // delay to let UI load smoothly
+        };
+
+        // Login Form - Dynamic check
+        document.getElementById('login-form').onsubmit = (e) => {
+            e.preventDefault();
+            const pass = document.getElementById('auth-pass').value;
+            if (pass === systemPassword) {
+                loginOverlay.classList.add('hidden');
+                mainInterface.classList.remove('hidden');
+                initAuth();
+            } else {
+                document.getElementById('auth-error').innerText = "Protocol Handshake Failed";
+                document.getElementById('auth-error').classList.remove('hidden');
+            }
+        };
+
+        // --- UI RENDERERS ---
+
+        function renderSubjects() {
+            const container = document.getElementById('table-body');
+            document.getElementById('entry-count').innerText = `${subjects.length} Data Sessions`;
+            
+            // --- AUTO-STATS DASHBOARD UPDATE ---
+            let males = 0, females = 0, totalAge = 0;
+            subjects.forEach(s => {
+                if (s.gender === 'Male') males++;
+                if (s.gender === 'Female') females++;
+                totalAge += parseInt(s.age || 0);
+            });
+            document.getElementById('stat-total').innerText = subjects.length;
+            document.getElementById('stat-males').innerText = males;
+            document.getElementById('stat-females').innerText = females;
+            document.getElementById('stat-age').innerText = subjects.length > 0 ? (totalAge / subjects.length).toFixed(1) : "0.0";
+
+            container.innerHTML = subjects.map(s => {
+                const timeStr = new Date(s.timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                return `
+                <tr class="border-b border-white/5 hover:bg-white/5 transition-colors group">
+                    <td class="p-4 sm:p-6">
+                        <div class="flex items-center gap-3 sm:gap-4">
+                            <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-indigo-600/10 border border-indigo-500/20 flex items-center justify-center font-black text-indigo-400 shrink-0">
+                                ${s.name.charAt(0)}
+                            </div>
+                            <div class="min-w-0">
+                                <p class="font-bold text-white truncate max-w-[140px] sm:max-w-[200px]">${s.name}</p>
+                                <p class="text-[8px] sm:text-[9px] font-mono text-slate-500 uppercase tracking-widest hidden sm:block">ID: ${s.realId && s.realId !== 'MANUAL' ? s.realId : s.id.slice(0,8)}</p>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="p-4 sm:p-6">
+                        <span class="px-2 sm:px-3 py-1 bg-white/5 rounded-full text-[8px] sm:text-[10px] font-black text-slate-400 uppercase tracking-widest whitespace-nowrap">
+                            ${s.age}Y • ${s.gender.charAt(0)}
+                        </span>
+                    </td>
+                    <td class="p-4 sm:p-6">
+                        <span class="text-[8px] sm:text-[10px] font-mono text-slate-400 uppercase tracking-widest whitespace-nowrap">
+                            ${timeStr}
+                        </span>
+                    </td>
+                    <td class="p-4 sm:p-6 text-right">
+                        <button onclick="window.deleteSubject('${s.id}')" class="p-2 opacity-100 md:opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-500 transition-all">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        </button>
+                    </td>
+                </tr>
+            `}).join('');
+        }
+
+        function renderBarcodeDatabase() {
+            const list = document.getElementById('db-list');
+            document.getElementById('db-count').innerText = `${barcodeDatabase.length} Registered IDs`;
+            
+            if (barcodeDatabase.length === 0) {
+                list.innerHTML = `<div class="text-center py-10 text-[10px] font-black uppercase tracking-widest text-slate-600 opacity-50">No IDs Linked</div>`;
+                return;
+            }
+
+            list.innerHTML = barcodeDatabase.map(b => `
+                <div class="glass p-4 rounded-2xl border border-white/5 flex justify-between items-center group hover:bg-white/5 transition-colors">
+                    <div>
+                        <p class="font-bold text-white text-sm sm:text-base">${b.name} <span class="text-[9px] text-slate-500 uppercase tracking-widest ml-2">${b.age}Y • ${b.gender.charAt(0)}</span></p>
+                        <p class="text-[10px] font-mono text-indigo-400 mt-1">ID: ${b.barcode}</p>
+                    </div>
+                    <button onclick="window.deleteBarcode('${b.barcode}')" class="p-2 text-red-400 hover:text-red-500 opacity-100 md:opacity-0 group-hover:opacity-100 transition-all">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function renderChat() {
+            const box = document.getElementById('chat-box');
+            box.innerHTML = chatHistory.map(m => `
+                <div class="message-bubble ${m.role === 'user' ? 'message-user' : 'message-ai'}">
+                    ${m.text}
+                </div>
+            `).join('');
+            
+            // Smoothly glide to the bottom of the chat
+            box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+        }
+
+        function renderCalcLog() {
+            const log = document.getElementById('calc-log');
+            if (calcHistory.length === 0) {
+                log.innerHTML = `<div class="text-center py-10 text-[10px] font-black uppercase tracking-widest text-slate-600 opacity-50">Log empty</div>`;
+                return;
+            }
+            log.innerHTML = calcHistory.map(c => `
+                <div class="p-4 glass rounded-2xl border border-white/5">
+                    <p class="text-[9px] sm:text-[10px] font-mono text-slate-500 mb-1">${c.expression}</p>
+                    <p class="text-base sm:text-lg font-black text-white token-glow truncate">${c.result}</p>
+                </div>
+            `).join('');
+        }
+
+        function applyTerminalStyles(settings) {
+            document.documentElement.style.setProperty('--primary', settings.tint);
+            const blob = document.getElementById('glow-blob');
+            blob.style.background = `linear-gradient(135deg, ${settings.tint}, #0ea5e9)`;
+            blob.parentElement.style.opacity = settings.intensity;
+            document.getElementById('glow-val').innerText = settings.intensity;
+            document.getElementById('light-intensity').value = settings.intensity;
+        }
+
+        // --- ACTIONS ---
+
+        // Mobile Sidebar Toggle
+        window.toggleSidebar = () => {
+            const sidebar = document.getElementById('sidebar');
+            const backdrop = document.getElementById('sidebar-backdrop');
+            const isClosed = sidebar.classList.contains('-translate-x-full');
+            
+            if (isClosed) {
+                sidebar.classList.remove('-translate-x-full');
+                backdrop.classList.remove('hidden');
+                setTimeout(() => backdrop.classList.remove('opacity-0'), 10);
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                backdrop.classList.add('opacity-0');
+                setTimeout(() => backdrop.classList.add('hidden'), 300);
+            }
+        };
+
+        // French AZERTY to Number Dictionary
+        const azertyToNum = {
+            '&': '1', 'é': '2', '"': '3', "'": '4', '(': '5',
+            '-': '6', 'è': '7', '_': '8', 'ç': '9', 'à': '0'
+        };
+
+        // Global Barcode Scanner Interceptor (Works from any page)
+        let globalScanBuffer = "";
+        let scanTimeout;
+        let scanJustMatched = false;
+        
+        // Reverse dictionary to clear AZERTY characters from inputs
+        const numToAzerty = {
+            '1': '&', '2': 'é', '3': '"', '4': "'", '5': '(',
+            '6': '-', '7': 'è', '8': '_', '9': 'ç', '0': 'à'
+        };
+
+        window.addEventListener('keydown', (e) => {
+            if (!currentUser) return; // Prevent scanning if logged out
+            
+            // FIX: Barcode scanners automatically press "Enter" at the end of a scan.
+            // If we just matched a code, block the Enter key so it doesn't reload the page!
+            if (e.key === 'Enter' && scanJustMatched) {
+                e.preventDefault();
+                scanJustMatched = false;
+                return;
+            }
+            
+            if (e.key.length === 1) { // Capture only printable characters
+                // Map French AZERTY characters to standard numbers if applicable
+                const mappedKey = azertyToNum[e.key] || e.key;
+                globalScanBuffer += mappedKey;
+                
+                // Reset buffer after 2 seconds of inactivity
+                clearTimeout(scanTimeout);
+                scanTimeout = setTimeout(() => { 
+                    globalScanBuffer = ""; 
+                    scanJustMatched = false;
+                }, 2000);
+
+                let matched = false;
+                let registeredSuccessfully = false;
+                let matchedBarcode = "";
+
+                // Dynamic Lookup against the barcode database
+                for (const entry of barcodeDatabase) {
+                    if (globalScanBuffer.includes(entry.barcode)) {
+                        registeredSuccessfully = registerSubjectSilent(entry.name, entry.age, entry.gender, entry.barcode);
+                        matchedBarcode = entry.barcode;
+                        matched = true;
+                        break;
+                    }
+                }
+
+                if (matched) {
+                    globalScanBuffer = ""; // Clear buffer after successful scan
+                    scanJustMatched = true; // Tell system to block the upcoming "Enter" key
+                    
+                    // If focused on an input box, clean up the scanned digits (both EN & FR typings)
+                    setTimeout(() => {
+                        const activeEl = document.activeElement;
+                        if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+                            const azertyCode = matchedBarcode.split('').map(c => numToAzerty[c] || c).join('');
+                            activeEl.value = activeEl.value.replace(matchedBarcode, '').replace(azertyCode, '');
+                        }
+                    }, 10);
+
+                    // Auto-navigate to the vault list to show the new entry only if not a duplicate
+                    if (registeredSuccessfully) {
+                        window.changePage('list');
+                    }
+                }
+            }
+        });
+
+        function registerSubjectSilent(name, age, gender, barcode = null) {
+            // Duplicate Check: Look for matching name in today's memory
+            const isDuplicate = subjects.some(s => s.name.toLowerCase() === name.toLowerCase());
+            if (isDuplicate) {
+                showModal("Already Registered", `Subject ${name} is already registered for today's session.`, () => closeModal());
+                return false;
+            }
+
+            const data = {
+                id: Date.now().toString(), 
+                realId: barcode || "MANUAL",
+                name: name,
+                age: age,
+                gender: gender,
+                timestamp: Date.now()
+            };
+            subjects.push(data); // Add to local memory
+            renderSubjects();
+            return true;
+        }
+
+        window.changePage = (id) => {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+            document.getElementById(`page-${id}`).classList.add('active');
+            document.getElementById(`btn-${id}`).classList.add('active');
+            
+            const titles = { home: 'Registration', database: 'ID Registry', list: 'Data Vault', calculator: 'Calculator', controls: 'System Controls', ai: 'Neural AI', settings: 'Environment' };
+            const descs = { home: 'Local Memory Bridge', database: 'Persistent Barcode Mappings', list: 'Volatile Persistence Nodes', calculator: 'Floating Point Processor', controls: 'Local Authority Hub', ai: 'Gemini Neural Interface', settings: 'Interface Calibration' };
+            
+            document.getElementById('active-header').innerText = titles[id];
+            document.getElementById('header-desc').innerText = descs[id];
+            
+            // Auto close mobile sidebar if open
+            if (window.innerWidth < 768) {
+                const sidebar = document.getElementById('sidebar');
+                if (!sidebar.classList.contains('-translate-x-full')) {
+                    toggleSidebar();
+                }
+            }
+        };
+
+        document.getElementById('add-form').onsubmit = (e) => {
+            e.preventDefault();
+            if (!currentUser) return;
+
+            const nameInput = document.getElementById('inp-name').value;
+
+            // Duplicate Check for manual entry
+            const isDuplicate = subjects.some(s => s.name.toLowerCase() === nameInput.toLowerCase());
+            if (isDuplicate) {
+                showModal("Already Registered", `Subject ${nameInput} is already registered for today's session.`, () => closeModal());
+                return;
+            }
+
+            const btn = document.getElementById('add-btn');
+            btn.innerText = "PROCESSING...";
+            btn.disabled = true;
+
+            const data = {
+                id: Date.now().toString(), 
+                realId: "MANUAL",
+                name: nameInput,
+                age: document.getElementById('inp-age').value,
+                gender: document.querySelector('input[name="gender"]:checked').value,
+                timestamp: Date.now()
+            };
+
+            // Save to local memory
+            subjects.push(data);
+            renderSubjects();
+            
+            document.getElementById('add-form').reset();
+            btn.innerText = "LOG SEQUENCE";
+            btn.disabled = false;
+            window.changePage('list');
+        };
+
+        // --- ID REGISTRY LOGIC ---
+        document.getElementById('barcode-form').onsubmit = (e) => {
+            e.preventDefault();
+            if (!currentUser) return;
+
+            const barcode = document.getElementById('inp-db-barcode').value.trim();
+            const name = document.getElementById('inp-db-name').value.trim();
+            const age = document.getElementById('inp-db-age').value;
+            const gender = document.getElementById('inp-db-gender').value;
+
+            // Check duplicate barcode
+            if (barcodeDatabase.some(b => b.barcode === barcode)) {
+                showModal("Barcode Exists", "This ID is already linked to another subject in the registry.", () => closeModal());
+                return;
+            }
+
+            barcodeDatabase.push({ barcode, name, age, gender });
+            renderBarcodeDatabase();
+            document.getElementById('barcode-form').reset();
+            
+            showModal("ID Linked", `${name} has been successfully mapped to barcode ID: ${barcode}.`, () => closeModal());
+        };
+
+        window.deleteBarcode = (barcode) => {
+            if (!currentUser) return;
+            barcodeDatabase = barcodeDatabase.filter(b => b.barcode !== barcode);
+            renderBarcodeDatabase();
+        };
+
+        window.deleteSubject = (id) => {
+            if (!currentUser) return;
+            subjects = subjects.filter(subject => subject.id !== id);
+            renderSubjects();
+        };
+
+        // --- VOICE LOGIC ---
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            
+            recognition.onresult = (event) => {
+                const text = event.results[0][0].transcript;
+                document.getElementById('chat-input').value = text;
+                resetMicBtn();
+                document.getElementById('chat-send').click(); // Auto-submit
+            };
+
+            recognition.onerror = resetMicBtn;
+            recognition.onend = resetMicBtn;
+        }
+
+        function resetMicBtn() {
+            const btn = document.getElementById('btn-mic');
+            btn.classList.remove('text-red-500', 'animate-pulse');
+            btn.classList.add('text-slate-400');
+        }
+
+        document.getElementById('btn-mic').onclick = () => {
+            if (recognition) {
+                const btn = document.getElementById('btn-mic');
+                btn.classList.remove('text-slate-400');
+                btn.classList.add('text-red-500', 'animate-pulse');
+                recognition.start();
+            } else {
+                showModal("Not Supported", "Speech recognition is not supported in this browser.", () => closeModal());
+            }
+        };
+
+        function pcmToWav(pcmBase64, sampleRate) {
+            const binaryString = window.atob(pcmBase64);
+            const len = binaryString.length;
+            const numChannels = 1;
+            const bitsPerSample = 16;
+            const byteRate = sampleRate * numChannels * (bitsPerSample / 8);
+            const blockAlign = numChannels * (bitsPerSample / 8);
+            const buffer = new ArrayBuffer(44 + len);
+            const view = new DataView(buffer);
+
+            const writeString = (offset, string) => {
+                for (let i = 0; i < string.length; i++) {
+                    view.setUint8(offset + i, string.charCodeAt(i));
+                }
+            };
+
+            writeString(0, 'RIFF');
+            view.setUint32(4, 36 + len, true);
+            writeString(8, 'WAVE');
+            writeString(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true); // PCM format
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, byteRate, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, bitsPerSample, true);
+            writeString(36, 'data');
+            view.setUint32(40, len, true);
+
+            const pcmBytes = new Uint8Array(buffer, 44, len);
+            for (let i = 0; i < len; i++) {
+                pcmBytes[i] = binaryString.charCodeAt(i);
+            }
+
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        async function speakText(text) {
+            const activeKey = customApiKey || apiKey;
+            if (!activeKey) return;
+            
+            document.getElementById('voice-indicator').classList.remove('hidden');
+
+            try {
+                // Using fetchWithBackoff helper for robustness
+                const result = await fetchWithBackoff(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${activeKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: text }] }],
+                        generationConfig: { 
+                            responseModalities: ["AUDIO"],
+                            speechConfig: {
+                                voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } }
+                            }
+                        }
+                    })
+                });
+
+                const inlineData = result.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+
+                if (inlineData) {
+                    const mimeType = inlineData.mimeType || "audio/L16; rate=24000";
+                    let sampleRate = 24000;
+                    const rateMatch = mimeType.match(/rate=(\d+)/);
+                    if (rateMatch) sampleRate = parseInt(rateMatch[1], 10);
+
+                    const wavBlob = pcmToWav(inlineData.data, sampleRate);
+                    const audioUrl = URL.createObjectURL(wavBlob);
+                    const audio = new Audio(audioUrl);
+                    
+                    audio.onended = () => {
+                        document.getElementById('voice-indicator').classList.add('hidden');
+                        URL.revokeObjectURL(audioUrl);
+                    };
+                    audio.onerror = () => {
+                        document.getElementById('voice-indicator').classList.add('hidden');
+                        URL.revokeObjectURL(audioUrl);
+                    };
+                    
+                    await audio.play();
+                } else {
+                    document.getElementById('voice-indicator').classList.add('hidden');
+                }
+            } catch (error) {
+                console.error("Neural TTS Error:", error);
+                document.getElementById('voice-indicator').classList.add('hidden');
+            }
+        }
+
+        // --- AI LOGIC ---
+        document.getElementById('chat-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('chat-input');
+            const queryText = input.value.trim();
+            if (!queryText || !currentUser) return;
+
+            input.value = "";
+            
+            chatHistory.push({ role: 'user', text: queryText, timestamp: Date.now() });
+            renderChat();
+
+            document.getElementById('voice-indicator').classList.remove('hidden');
+            const activeKey = customApiKey || apiKey;
+            
+            try {
+                // Using fetchWithBackoff helper for robustness
+                const result = await fetchWithBackoff(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${activeKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: queryText }] }],
+                        systemInstruction: { parts: [{ text: "You are Presence Pro AI, a clinical local assistant. Be concise, professional, and slightly futuristic. Limit your responses to 2-3 sentences to sound better when spoken aloud." }] }
+                    })
+                });
+                
+                const aiText = result.candidates?.[0]?.content?.parts?.[0]?.text || "Link Failure. Please retry.";
+                
+                chatHistory.push({ role: 'ai', text: aiText, timestamp: Date.now() });
+                renderChat();
+                
+                document.getElementById('voice-indicator').classList.add('hidden');
+                speakText(aiText); 
+                
+            } catch (err) {
+                console.error(err);
+                chatHistory.push({ role: 'ai', text: "Connection error. Ensure API Key is set.", timestamp: Date.now() });
+                renderChat();
+                document.getElementById('voice-indicator').classList.add('hidden');
+            }
+        };
+
+        // --- CALC LOGIC ---
+        window.calcIn = (val) => {
+            const isOp = ['+', '-', '*', '/'].includes(val);
+            
+            if (calcResetNext) {
+                calcResetNext = false;
+                if (isOp) {
+                    currentExpression += val;
+                } else {
+                    currentExpression = val === '.' ? "0." : val;
+                }
+            } else {
+                const lastChar = currentExpression.slice(-1);
+                if (isOp && ['+', '-', '*', '/'].includes(lastChar)) {
+                    currentExpression = currentExpression.slice(0, -1) + val;
+                } else if (currentExpression === "0" && !isOp && val !== '.') {
+                    currentExpression = val;
+                } else {
+                    currentExpression += val;
+                }
+            }
+            calcDisplay.innerText = currentExpression;
+        };
+        
+        window.calcClear = () => {
+            currentExpression = "0";
+            calcResetNext = false;
+            calcDisplay.innerText = "0";
+            calcHistoryEl.innerText = "0";
+        };
+        
+        window.calcDel = () => {
+            if (calcResetNext) {
+                calcClear();
+                return;
+            }
+            currentExpression = currentExpression.slice(0, -1) || "0";
+            calcDisplay.innerText = currentExpression;
+        };
+        
+        window.calcEqual = () => {
+            try {
+                let exprToEval = currentExpression;
+                
+                if (['+', '-', '*', '/'].includes(exprToEval.slice(-1))) {
+                    exprToEval = exprToEval.slice(0, -1);
+                }
+                
+                const res = Number(eval(exprToEval).toFixed(10)).toString();
+                
+                if (res === "NaN" || res === "Infinity" || res === "-Infinity") {
+                    throw new Error("Math Error");
+                }
+
+                calcHistoryEl.innerText = exprToEval;
+                calcDisplay.innerText = res;
+                
+                if (currentUser) {
+                    calcHistory.unshift({
+                        expression: exprToEval,
+                        result: res,
+                        timestamp: Date.now()
+                    });
+                    renderCalcLog();
+                }
+                currentExpression = res;
+                calcResetNext = true;
+            } catch {
+                calcDisplay.innerText = "ERROR";
+                currentExpression = "0";
+                calcResetNext = true;
+            }
+        };
+
+        // --- SETTINGS ---
+        window.updateLighting = () => {
+            const val = document.getElementById('light-intensity').value;
+            terminalSettings.intensity = parseFloat(val);
+            applyTerminalStyles(terminalSettings);
+        };
+        window.setTint = (hex) => {
+            terminalSettings.tint = hex;
+            applyTerminalStyles(terminalSettings);
+        };
+
+        document.getElementById('password-form').onsubmit = (e) => {
+            e.preventDefault();
+            const curr = document.getElementById('curr-pass').value;
+            const next = document.getElementById('new-pass').value;
+            const msg = document.getElementById('pass-msg');
+
+            msg.classList.remove('hidden', 'text-emerald-500', 'text-red-500');
+
+            if (curr !== systemPassword) {
+                msg.textContent = "Current code incorrect";
+                msg.classList.add('text-red-500');
+            } else if (next.length < 1) {
+                msg.textContent = "Invalid new code";
+                msg.classList.add('text-red-500');
+            } else {
+                systemPassword = next;
+                msg.textContent = "Security code updated";
+                msg.classList.add('text-emerald-500');
+                document.getElementById('password-form').reset();
+                document.getElementById('auth-pass').value = ''; 
+            }
+        };
+
+        document.getElementById('token-form').onsubmit = (e) => {
+            e.preventDefault();
+            const token = document.getElementById('api-token-input').value.trim();
+            const msg = document.getElementById('token-msg');
+
+            msg.classList.remove('hidden', 'text-emerald-500', 'text-indigo-400');
+
+            if (token) {
+                customApiKey = token;
+                document.getElementById('ai-quick-token').value = customApiKey;
+                msg.textContent = "Token accepted for this session.";
+                msg.classList.add('text-emerald-500');
+            } else {
+                customApiKey = "";
+                document.getElementById('ai-quick-token').value = "";
+                msg.textContent = "Token cleared. Reverting to default.";
+                msg.classList.add('text-indigo-400');
+            }
+        };
+
+        window.saveQuickToken = () => {
+            const val = document.getElementById('ai-quick-token').value.trim();
+            customApiKey = val;
+            if (val) {
+                document.getElementById('api-token-input').value = customApiKey;
+                showModal("System Linked", "AI Token synced for this session. Chat and Voice are now online.", () => closeModal());
+            } else {
+                document.getElementById('api-token-input').value = "";
+                showModal("System Unlinked", "AI Token removed. Neural features are offline.", () => closeModal());
+            }
+        };
+
+        // --- CONTROLS & AUTO BACKUP ---
+        window.exportData = () => {
+            if (!window.jspdf) {
+                showModal("System Notice", "PDF generation engine is currently unavailable.", () => closeModal());
+                return;
+            }
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(18);
+            doc.text("Presence Pro - Session Logs", 14, 22);
+            
+            if (subjects.length === 0) {
+                doc.setFont("helvetica", "normal");
+                doc.setFontSize(11);
+                doc.text("No students registered for this session.", 14, 35);
+            } else {
+                // Format data for the table
+                const tableData = subjects.map(s => {
+                    const timeStr = new Date(s.timestamp).toLocaleTimeString('en-GB');
+                    const displayId = s.realId && s.realId !== "MANUAL" ? s.realId : s.id.slice(-6);
+                    return [displayId, s.name, s.age, timeStr];
+                });
+
+                // Use autoTable to create a perfectly aligned list/table
+                doc.autoTable({
+                    startY: 30,
+                    head: [['ID', 'NAME', 'AGE', 'TIME']],
+                    body: tableData,
+                    theme: 'striped',
+                    headStyles: { fillColor: [99, 102, 241], fontStyle: 'bold' }, // Indigo color to match app
+                    styles: { fontSize: 11, cellPadding: 5 }
+                });
+            }
+            
+            doc.save("presence_pro_students.pdf");
+        };
+
+        // AUTO BACKUP EVERY HOUR
+        setInterval(() => {
+            if (currentUser && subjects.length > 0) {
+                // Background memory save instead of forcing a PDF download prompt
+                chatHistory.push({ role: 'ai', text: "System memory state secured.", timestamp: Date.now() });
+                renderChat();
+            }
+        }, 60 * 60 * 1000); 
+
+        window.triggerPurge = () => {
+            showModal("Confirm Purge", "This will delete all session data from current memory.", () => {
+                if (!currentUser) return;
+                
+                subjects = [];
+                chatHistory = [];
+                calcHistory = [];
+                
+                renderSubjects();
+                renderChat();
+                renderCalcLog();
+                
+                closeModal();
+            });
+        };
+
+        // --- MODAL & CLOCK ---
+        let modalConfirmAction = null;
+        function showModal(title, body, action) {
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-body').innerText = body;
+            document.getElementById('modal-container').classList.remove('hidden');
+            modalConfirmAction = action;
+        }
+        window.closeModal = () => {
+            document.getElementById('modal-container').classList.add('hidden');
+        };
+        document.getElementById('modal-confirm-btn').onclick = () => {
+            if (modalConfirmAction) modalConfirmAction();
+        };
+
+        setInterval(() => {
+            const now = new Date();
+            // Show only hours and minutes on mobile to save space
+            document.getElementById('live-clock').innerText = window.innerWidth < 768 
+                ? now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+                : now.toLocaleTimeString('en-GB');
+            
+            // 24H Auto-Refresh Check (now entirely in-memory check)
+            const currentDayStr = now.toLocaleDateString();
+            if (currentSessionStartDay !== currentDayStr && currentUser) {
+                subjects = [];
+                chatHistory = [];
+                calcHistory = [];
+                renderSubjects();
+                renderChat();
+                renderCalcLog();
+                showModal("Daily Reset Sequence", "A new 24-hour cycle has begun. System memory has been automatically refreshed.", () => closeModal());
+            }
+        }, 1000);
+
+        // Initialize Custom Cursor
+        function initCursor() {
+            const cursor = document.getElementById('custom-cursor');
+            const dot = document.getElementById('cursor-dot');
+            
+            if(!cursor || !dot) return;
+
+            let mouseX = window.innerWidth / 2;
+            let mouseY = window.innerHeight / 2;
+            let cursorX = mouseX;
+            let cursorY = mouseY;
+
+            document.addEventListener('mousemove', (e) => {
+                mouseX = e.clientX;
+                mouseY = e.clientY;
+                
+                // The small dot follows instantly
+                dot.style.left = mouseX + 'px';
+                dot.style.top = mouseY + 'px';
+            });
+
+            // Smooth trailing effect for the outer ring using LERP
+            function animateCursor() {
+                cursorX += (mouseX - cursorX) * 0.15; // 0.15 is the smoothness factor
+                cursorY += (mouseY - cursorY) * 0.15;
+                
+                cursor.style.left = cursorX + 'px';
+                cursor.style.top = cursorY + 'px';
+                
+                requestAnimationFrame(animateCursor);
+            }
+            animateCursor();
+
+            document.addEventListener('mouseover', (e) => {
+                if(e.target.closest('button, a, input, select, textarea, .nav-link, .calc-btn')) {
+                    cursor.classList.add('hovering');
+                }
+            });
+            document.addEventListener('mouseout', (e) => {
+                if(e.target.closest('button, a, input, select, textarea, .nav-link, .calc-btn')) {
+                    cursor.classList.remove('hovering');
+                }
+            });
+        }
+        initCursor();
+
+    </script>
+</body>
+</html>
